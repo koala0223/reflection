@@ -1,0 +1,83 @@
+import React, { useState, useEffect } from "react";
+import { Connection, PublicKey } from "@solana/web3.js";
+import { WalletProvider, useWallet } from "@solana/wallet-adapter-react";
+import { PhantomWalletAdapter } from "@solana/wallet-adapter-wallets";
+
+const connection = new Connection("https://api.devnet.solana.com"); // Devnet for testing
+const TOKEN_MINT_ADDRESS = "YOUR_TEST_TOKEN_MINT_ADDRESS"; // Replace with your token mint
+
+function ReflectionBox() {
+  const wallet = useWallet();
+  const [message, setMessage] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [canUnlock, setCanUnlock] = useState(false);
+
+  useEffect(() => {
+    if (wallet.connected) checkHolding();
+  }, [wallet.connected]);
+
+  const handleSubmit = () => {
+    if (!message) return alert("Please type a message.");
+    // Save locally (replace with IPFS or Arweave for permanent)
+    localStorage.setItem(`reflection-${wallet.publicKey.toString()}`, message);
+    setSubmitted(true);
+    alert("Message submitted! It will unlock in a year if you still hold the token.");
+  };
+
+  const checkHolding = async () => {
+    if (!wallet.publicKey) return;
+    try {
+      const tokenAccounts = await connection.getTokenAccountsByOwner(
+        wallet.publicKey,
+        { mint: new PublicKey(TOKEN_MINT_ADDRESS) }
+      );
+      if (tokenAccounts.value.length > 0) {
+        const amount =
+          tokenAccounts.value[0].account.data.parsed?.info.tokenAmount?.uiAmount || 0;
+        if (amount >= 1) setCanUnlock(true);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const unlockMessage = () => {
+    const savedMessage = localStorage.getItem(`reflection-${wallet.publicKey.toString()}`);
+    if (!savedMessage) return alert("No message found.");
+    alert(`Your message: ${savedMessage}`);
+  };
+
+  return (
+    <div style={{ padding: "20px", maxWidth: "400px", margin: "auto" }}>
+      {!submitted ? (
+        <>
+          <textarea
+            rows={4}
+            cols={40}
+            placeholder="Write your yearly goal..."
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+          />
+          <br />
+          <button onClick={handleSubmit}>Submit</button>
+        </>
+      ) : canUnlock ? (
+        <>
+          <button onClick={unlockMessage}>Unlock Your Message</button>
+          <p>Optional: Pay $1 in token to receive a letter (feature coming soon)</p>
+        </>
+      ) : (
+        <p>Keep holding your token to unlock your message next year!</p>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  const wallets = [new PhantomWalletAdapter()];
+  return (
+    <WalletProvider wallets={wallets} autoConnect>
+      <ReflectionBox />
+    </WalletProvider>
+  );
+}
